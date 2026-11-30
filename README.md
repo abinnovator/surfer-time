@@ -1,33 +1,88 @@
-# React + TypeScript + Vite
+# Surfer Time
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Surfer Time is a React, TypeScript, and Vite application with an Express API.
+The frontend can run in labelled demo mode without credentials; authenticated
+activity, Work Tokens, and Hack Club account linking require server setup.
 
-Currently, two official plugins are available:
+## Local setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install Node.js 20.9 or newer, then run `npm install`.
+2. Copy `.env.example` to `.env`.
+3. Configure the environment variables described below.
+4. Run `npm run dev`, then open `http://localhost:5173`.
 
-## React Compiler
+The dev command starts the Vite frontend and API together. API requests are
+proxied from Vite to `localhost:3001`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Clerk
 
-## Expanding the Oxlint configuration
+Create a Clerk application and add its Vite publishable key and server secret
+to `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. Enable the sign-in
+providers you want to offer (for example, Google and GitHub) in Clerk's
+dashboard. With no publishable key, `/app` stays in clearly labelled demo mode.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+### Neon
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Set `DATABASE_URL` to the pooled connection string for your Neon database. On
+startup, the API creates its tables and indexes if they do not exist. Keep this
+connection string on the server; do not use a `VITE_` prefix.
+
+### Hack Club OAuth
+
+Create an OAuth application in Hack Club Auth and set
+`HACKCLUB_CLIENT_ID`, `HACKCLUB_CLIENT_SECRET`, and
+`HACKCLUB_REDIRECT_URI`. For local development, register this callback URL:
+
+```text
+http://localhost:5173/api/integrations/hackclub/callback
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
-# surfer-time
+Hack Club is linked to an already signed-in Clerk account. OAuth state and PKCE
+are validated, and the provider access token is discarded after retrieving the
+account identity; it is not stored. Set `APP_URL` to the public frontend origin
+for deployment.
+
+## Work Tokens and heartbeats
+
+Sign in, open **OAuth / Integrations**, and create a Work Token. Its secret is
+displayed only once. The server stores its SHA-256 hash; revoke tokens from the
+same page. Send heartbeats to `POST /api/heartbeats`:
+
+```bash
+curl -X POST http://localhost:5173/api/heartbeats \
+  -H "Authorization: Bearer st_YOUR_WORK_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "heartbeatId": "e78ca881-57f5-4ae3-873b-13248ee5cc0b",
+    "project": "Surfer Time",
+    "activity": "hands_on",
+    "startedAt": "2026-11-29T10:00:00.000Z",
+    "endedAt": "2026-11-29T10:05:00.000Z",
+    "durationSeconds": 300,
+    "source": "vscode"
+  }'
+```
+
+`heartbeatId` is a client-generated UUID and makes retries idempotent.
+Supported activity values are `hands_on`, `ai_assisted`, `reviewing`, `testing`,
+and `other`. A heartbeat can record at most 900 seconds, and timestamps must be
+within the last seven days. The API rate-limits ingestion to 60 requests per
+minute per client IP.
+
+The signed-in dashboard reads `GET /api/dashboard`; Work Token management is
+available at `GET` and `POST /api/work-tokens`, with revocation at
+`DELETE /api/work-tokens/:id`. These account routes require a Clerk session.
+
+## Production
+
+Set production environment variables, set `APP_URL` and the registered Hack
+Club redirect URL to the deployed origin, then run:
+
+```bash
+npm run build
+npm start
+```
+
+The Express server serves the built frontend and API from the same origin.
+If the deployment sits behind exactly one trusted reverse proxy, set
+`TRUST_PROXY=1` so the rate limiter can use the forwarded client IP.

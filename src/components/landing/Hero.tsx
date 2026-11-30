@@ -3,7 +3,13 @@ import SplitText from "@/components/SplitText"
 import { WaitlistButton } from "@/components/landing/WaitlistDialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-export function Hero() {
+export function Hero({ onNavigate }: { onNavigate: (path: string) => void }) {
+  function openDashboard(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    onNavigate("/app")
+  }
+
   return (
     <section
       id="top"
@@ -29,10 +35,11 @@ export function Hero() {
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
         <WaitlistButton className="h-10 rounded-full px-5" />
         <a
-          href="#product"
+          href="/app"
+          onClick={openDashboard}
           className="inline-flex h-10 items-center rounded-full border border-copper/35 px-5 text-sm text-paper/80 transition-colors hover:border-phosphor/50 hover:text-paper"
         >
-          See the picture
+          Open dashboard demo
         </a>
       </div>
 
