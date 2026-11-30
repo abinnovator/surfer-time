@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { clerkMiddleware, getAuth } from "@clerk/express";
 import { Router } from "express";
 import express from "express";
@@ -136,7 +137,15 @@ async function githubProfile(accessToken) {
         avatar_url: z.string().url().optional(),
     }).parse(await response.json());
 }
-const app = express();
+export const app = express();
+let schemaInitialization;
+export function initializeServer() {
+    schemaInitialization ??= ensureSchema().catch((error) => {
+        schemaInitialization = undefined;
+        throw error;
+    });
+    return schemaInitialization;
+}
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "1");
 app.use(helmet({
@@ -585,11 +594,19 @@ app.use((error, _request, response, _next) => {
         error: status === 500 ? "An unexpected server error occurred." : "Invalid request.",
     });
 });
-await ensureSchema();
-app.listen(port, () => {
-    console.log(`Surfer Time API listening on http://localhost:${port}`);
-    if (!process.env.CLERK_SECRET_KEY)
-        console.warn("CLERK_SECRET_KEY is missing; private API routes will return 503.");
-    if (!process.env.DATABASE_URL)
-        console.warn("DATABASE_URL is missing; data routes will return 503.");
-});
+export async function startServer() {
+    await initializeServer();
+    app.listen(port, () => {
+        console.log(`Surfer Time API listening on http://localhost:${port}`);
+        if (!process.env.CLERK_SECRET_KEY)
+            console.warn("CLERK_SECRET_KEY is missing; private API routes will return 503.");
+        if (!process.env.DATABASE_URL)
+            console.warn("DATABASE_URL is missing; data routes will return 503.");
+    });
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    void startServer().catch((error) => {
+        console.error("Surfer Time API failed to start:", error);
+        process.exitCode = 1;
+    });
+}

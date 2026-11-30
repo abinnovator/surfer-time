@@ -134,3 +134,26 @@ npm start
 The Express server serves the built frontend and API from the same origin.
 If the deployment sits behind exactly one trusted reverse proxy, set
 `TRUST_PROXY=1` so the rate limiter can use the forwarded client IP.
+
+### Vercel deployment
+
+`vercel.json` configures the Vite build output and rewrites `/app` deep links to
+the SPA entry point. The `api/[...path].ts` function forwards `/api/*` requests
+to the existing Express routes; no backend routes or data behavior are changed.
+The repo must be deployed with its root directory set to this project.
+
+Set these Vercel **Production** environment variables before redeploying:
+
+- `VITE_CLERK_PUBLISHABLE_KEY` (or `CLERK_PUBLISHABLE_KEY`)
+- `CLERK_SECRET_KEY`
+- `DATABASE_URL`
+- `APP_URL=https://surfer-time.vercel.app`
+
+For OAuth providers, also configure their client credentials and use the
+deployed callback URLs
+`https://surfer-time.vercel.app/api/integrations/github/callback` and
+`https://surfer-time.vercel.app/api/integrations/hackclub/callback`.
+Environment variables are not stored in this repository. A successful
+deployment should serve `/app/settings` as the SPA and return JSON from
+`/api/health`; authenticated API routes additionally require the Clerk and
+database settings above.

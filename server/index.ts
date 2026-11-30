@@ -1,6 +1,7 @@
 import "dotenv/config"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { clerkMiddleware, getAuth } from "@clerk/express"
 import { Router, type Request, type Response } from "express"
 import express from "express"
@@ -146,7 +147,17 @@ async function githubProfile(accessToken: string) {
   }).parse(await response.json())
 }
 
-const app = express()
+export const app = express()
+let schemaInitialization: Promise<void> | undefined
+
+export function initializeServer(): Promise<void> {
+  schemaInitialization ??= ensureSchema().catch((error: unknown) => {
+    schemaInitialization = undefined
+    throw error
+  })
+  return schemaInitialization
+}
+
 app.disable("x-powered-by")
 app.set("trust proxy", process.env.TRUST_PROXY === "1")
 app.use(
@@ -715,9 +726,18 @@ app.use((error: unknown, _request: Request, response: Response, _next: (error?: 
   })
 })
 
-await ensureSchema()
-app.listen(port, () => {
-  console.log(`Surfer Time API listening on http://localhost:${port}`)
-  if (!process.env.CLERK_SECRET_KEY) console.warn("CLERK_SECRET_KEY is missing; private API routes will return 503.")
-  if (!process.env.DATABASE_URL) console.warn("DATABASE_URL is missing; data routes will return 503.")
-})
+export async function startServer(): Promise<void> {
+  await initializeServer()
+  app.listen(port, () => {
+    console.log(`Surfer Time API listening on http://localhost:${port}`)
+    if (!process.env.CLERK_SECRET_KEY) console.warn("CLERK_SECRET_KEY is missing; private API routes will return 503.")
+    if (!process.env.DATABASE_URL) console.warn("DATABASE_URL is missing; data routes will return 503.")
+  })
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void startServer().catch((error: unknown) => {
+    console.error("Surfer Time API failed to start:", error)
+    process.exitCode = 1
+  })
+}
