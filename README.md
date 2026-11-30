@@ -2,7 +2,7 @@
 
 Surfer Time is a React, TypeScript, and Vite application with an Express API.
 The frontend can run in labelled demo mode without credentials; authenticated
-activity, Work Tokens, and Hack Club account linking require server setup.
+activity, Work Tokens, and provider account linking require server setup.
 
 ## Local setup
 
@@ -45,6 +45,15 @@ are validated, and the provider access token is discarded after retrieving the
 account identity; it is not stored. Set `APP_URL` to the public frontend origin
 for deployment.
 
+### GitHub account linking
+
+Create a GitHub OAuth App and set `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET`, and `GITHUB_REDIRECT_URI`. Register
+`http://localhost:5173/api/integrations/github/callback` for local development.
+The user authorizes the `read:user` scope; Surfer Time stores the GitHub account
+identity, not the OAuth access token. This account link is separate from linking
+a project's local Git remote.
+
 ## Work Tokens and heartbeats
 
 Sign in, open **OAuth / Integrations**, and create a Work Token. Its secret is
@@ -57,7 +66,8 @@ curl -X POST http://localhost:5173/api/heartbeats \
   -H "Content-Type: application/json" \
   -d '{
     "heartbeatId": "e78ca881-57f5-4ae3-873b-13248ee5cc0b",
-    "project": "Surfer Time",
+    "projectName": "surfer-time",
+    "repositoryUrl": "git@github.com:example/surfer-time.git",
     "activity": "hands_on",
     "startedAt": "2026-11-29T10:00:00.000Z",
     "endedAt": "2026-11-29T10:05:00.000Z",
@@ -65,6 +75,14 @@ curl -X POST http://localhost:5173/api/heartbeats \
     "source": "vscode"
   }'
 ```
+
+`projectName` is the basename of the folder opened in the editor, not its full
+filesystem path. `repositoryUrl` is optional and should be the local folder's
+GitHub remote (`https://github.com/owner/repo` or `git@github.com:owner/repo.git`).
+Surfer Time normalizes it to an HTTPS link and stores it with the user's project
+record in Neon. Editor clients must read the Git remote locally and include it;
+the API server does not inspect the user's filesystem. Omitting the remote on a
+later heartbeat preserves the existing link.
 
 `heartbeatId` is a client-generated UUID and makes retries idempotent.
 Supported activity values are `hands_on`, `ai_assisted`, `reviewing`, `testing`,
@@ -92,18 +110,21 @@ Swagger instance.
 | `POST /api/heartbeats` | Work Token | Record one activity interval |
 | `GET /api/auth/me` | Clerk session | Return the current account ID |
 | `GET /api/dashboard` | Clerk session | Account-wide totals and project list |
-| `GET /api/projects/{project}` | Clerk session | Project totals, daily series, and recent heartbeats |
+| `GET /api/projects/{projectName}` | Clerk session | Project totals, GitHub link, daily series, and recent heartbeats |
 | `GET /api/work-tokens` | Clerk session | List active token metadata |
 | `POST /api/work-tokens` | Clerk session | Create a one-time-display Work Token |
 | `DELETE /api/work-tokens/{id}` | Clerk session | Revoke a Work Token |
 | `GET /api/integrations/hackclub` | Clerk session | Check linked Hack Club identity |
 | `GET /api/integrations/hackclub/connect` | Clerk session | Begin Hack Club OAuth linking |
 | `DELETE /api/integrations/hackclub` | Clerk session | Remove the Hack Club link |
+| `GET /api/integrations/github` | Clerk session | Check linked GitHub identity |
+| `GET /api/integrations/github/connect` | Clerk session | Begin GitHub OAuth linking |
+| `DELETE /api/integrations/github` | Clerk session | Remove the GitHub account link |
 
 ## Production
 
 Set production environment variables, set `APP_URL` and the registered Hack
-Club redirect URL to the deployed origin, then run:
+Club and GitHub redirect URLs to the deployed origin, then run:
 
 ```bash
 npm run build

@@ -46,7 +46,7 @@ export const openApiSpec = {
                             schema: { $ref: "#/components/schemas/HeartbeatInput" },
                             example: {
                                 heartbeatId: "e78ca881-57f5-4ae3-873b-13248ee5cc0b",
-                                project: "Surfer Time",
+                                projectName: "surfer-time",
                                 activity: "hands_on",
                                 startedAt: "2026-11-29T10:00:00.000Z",
                                 endedAt: "2026-11-29T10:05:00.000Z",
@@ -107,17 +107,17 @@ export const openApiSpec = {
                 },
             },
         },
-        "/api/projects/{project}": {
+        "/api/projects/{projectName}": {
             get: {
                 tags: ["Account"],
                 summary: "Get project activity details",
                 operationId: "getProjectActivity",
                 security: [{ clerkSession: [] }],
                 parameters: [{
-                        name: "project",
+                        name: "projectName",
                         in: "path",
                         required: true,
-                        description: "Exact project name, URL encoded",
+                        description: "Exact opened editor workspace folder name, URL encoded",
                         schema: { type: "string", minLength: 1, maxLength: 120 },
                     }],
                 responses: {
@@ -247,6 +247,72 @@ export const openApiSpec = {
                 },
             },
         },
+        "/api/integrations/github": {
+            get: {
+                tags: ["Integrations"],
+                summary: "Check GitHub account link",
+                operationId: "getGitHubConnection",
+                security: [{ clerkSession: [] }],
+                responses: {
+                    "200": {
+                        description: "Connection status for the signed-in user",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    required: ["connected", "account"],
+                                    properties: {
+                                        connected: { type: "boolean" },
+                                        account: { oneOf: [{ $ref: "#/components/schemas/GitHubAccount" }, { type: "null" }] },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    "401": { $ref: "#/components/responses/Unauthorized" },
+                },
+            },
+            delete: {
+                tags: ["Integrations"],
+                summary: "Unlink GitHub account",
+                operationId: "unlinkGitHub",
+                security: [{ clerkSession: [] }],
+                responses: {
+                    "204": { description: "Account link removed" },
+                    "401": { $ref: "#/components/responses/Unauthorized" },
+                },
+            },
+        },
+        "/api/integrations/github/connect": {
+            get: {
+                tags: ["Integrations"],
+                summary: "Start GitHub OAuth linking",
+                description: "Redirects the signed-in browser through GitHub authorization with a single-use state value.",
+                operationId: "connectGitHub",
+                security: [{ clerkSession: [] }],
+                responses: {
+                    "302": { description: "Redirect to GitHub authorization" },
+                    "401": { $ref: "#/components/responses/Unauthorized" },
+                    "503": { $ref: "#/components/responses/NotConfigured" },
+                },
+            },
+        },
+        "/api/integrations/github/callback": {
+            get: {
+                tags: ["Integrations"],
+                summary: "GitHub OAuth callback",
+                description: "OAuth callback registered with GitHub. The account identity is stored; the provider access token is discarded.",
+                operationId: "githubOAuthCallback",
+                parameters: [
+                    { name: "code", in: "query", required: true, schema: { type: "string" } },
+                    { name: "state", in: "query", required: true, schema: { type: "string" } },
+                ],
+                responses: {
+                    "302": { description: "Redirect back to the integrations page" },
+                    "503": { $ref: "#/components/responses/NotConfigured" },
+                },
+            },
+        },
         "/api/integrations/hackclub/connect": {
             get: {
                 tags: ["Integrations"],
@@ -289,10 +355,28 @@ export const openApiSpec = {
             HeartbeatInput: {
                 type: "object",
                 additionalProperties: false,
-                required: ["heartbeatId", "project", "activity", "startedAt", "endedAt", "durationSeconds"],
+                required: ["heartbeatId", "projectName", "activity", "startedAt", "endedAt", "durationSeconds"],
                 properties: {
                     heartbeatId: { type: "string", format: "uuid", description: "Client-generated idempotency key." },
-                    project: { type: "string", minLength: 1, maxLength: 120 },
+                    projectName: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 120,
+                        description: "Basename of the folder currently opened in the editor, not the full path.",
+                    },
+                    repositoryUrl: {
+                        type: ["string", "null"],
+                        maxLength: 500,
+                        format: "uri",
+                        description: "Optional HTTPS or SSH remote for this folder's GitHub repository.",
+                    },
+                    project: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 120,
+                        deprecated: true,
+                        description: "Legacy alias for projectName.",
+                    },
                     activity: { type: "string", enum: ["hands_on", "ai_assisted", "reviewing", "testing", "other"] },
                     startedAt: { type: "string", format: "date-time" },
                     endedAt: { type: "string", format: "date-time" },
@@ -335,9 +419,10 @@ export const openApiSpec = {
                         type: "array",
                         items: {
                             type: "object",
-                            required: ["project", "total_seconds", "last_active"],
+                            required: ["project_name", "github_url", "total_seconds", "last_active"],
                             properties: {
-                                project: { type: "string" },
+                                project_name: { type: "string", description: "Basename of the opened editor folder." },
+                                github_url: { type: ["string", "null"], format: "uri" },
                                 total_seconds: { type: "integer" },
                                 last_active: { type: "string", format: "date-time" },
                             },
@@ -348,9 +433,10 @@ export const openApiSpec = {
             },
             ProjectSummary: {
                 type: "object",
-                required: ["project", "totalSeconds", "heartbeatCount", "activityTotals", "dailyActivity", "recentHeartbeats"],
+                required: ["projectName", "githubUrl", "totalSeconds", "heartbeatCount", "activityTotals", "dailyActivity", "recentHeartbeats"],
                 properties: {
-                    project: { type: "string" },
+                    projectName: { type: "string" },
+                    githubUrl: { type: ["string", "null"], format: "uri" },
                     totalSeconds: { type: "integer" },
                     heartbeatCount: { type: "integer" },
                     activityTotals: { type: "array", items: { $ref: "#/components/schemas/ActivityTotal" } },
@@ -367,9 +453,20 @@ export const openApiSpec = {
             },
             HackClubAccount: {
                 type: "object",
+                required: ["email", "display_name", "linked_at"],
                 properties: {
                     email: { type: ["string", "null"], format: "email" },
                     display_name: { type: ["string", "null"] },
+                    linked_at: { type: "string", format: "date-time" },
+                },
+            },
+            GitHubAccount: {
+                type: "object",
+                required: ["login", "display_name", "avatar_url", "linked_at"],
+                properties: {
+                    login: { type: "string" },
+                    display_name: { type: ["string", "null"] },
+                    avatar_url: { type: ["string", "null"], format: "uri" },
                     linked_at: { type: "string", format: "date-time" },
                 },
             },

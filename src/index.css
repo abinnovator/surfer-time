@@ -462,6 +462,241 @@
   color: var(--paper);
 }
 
+.workspace-docs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  border-top: 1px solid rgb(239 228 210 / 9%);
+}
+
+.workspace-docs-sidebar {
+  position: sticky;
+  top: 1rem;
+  z-index: 1;
+  align-self: start;
+  overflow-x: auto;
+  border-bottom: 1px solid rgb(239 228 210 / 9%);
+  background: #191819;
+  padding: 0.9rem 0 1rem;
+}
+
+.workspace-docs-sidebar nav {
+  display: flex;
+  min-width: max-content;
+  gap: 0.25rem;
+}
+
+.workspace-docs-group {
+  margin-bottom: 0.45rem;
+  color: rgb(239 228 210 / 40%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.workspace-docs-sidebar .workspace-doc-link {
+  padding: 7px 9px;
+  font-size: 11px;
+}
+
+.workspace-doc-link[aria-current="location"] {
+  background: rgb(198 207 114 / 9%);
+  color: var(--phosphor);
+}
+
+.workspace-docs-sidebar-cta {
+  display: none;
+}
+
+.workspace-docs-article {
+  min-width: 0;
+  max-width: 760px;
+  padding: 1.4rem 0 3rem;
+}
+
+.workspace-docs-breadcrumb {
+  margin-bottom: 2rem;
+  color: rgb(239 228 210 / 45%);
+  font-size: 11px;
+}
+
+.workspace-docs-breadcrumb span {
+  margin: 0 0.5rem;
+  color: rgb(239 228 210 / 25%);
+}
+
+.workspace-doc-section {
+  scroll-margin-top: 2rem;
+  border-bottom: 1px solid rgb(239 228 210 / 10%);
+  padding: 1.5rem 0 2.2rem;
+}
+
+.workspace-doc-section:first-of-type {
+  padding-top: 0;
+}
+
+.workspace-docs-title {
+  margin-top: 0.7rem;
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.workspace-docs-lead {
+  margin-top: 1.3rem;
+  color: rgb(239 228 210 / 72%);
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+.workspace-doc-section h3 {
+  margin-top: 0.65rem;
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  line-height: 1.1;
+}
+
+.workspace-doc-section > p:not(.workspace-eyebrow) {
+  margin-top: 1rem;
+  color: rgb(239 228 210 / 68%);
+  font-size: 0.875rem;
+  line-height: 1.9;
+}
+
+.workspace-doc-section p code {
+  border-radius: 0.25rem;
+  background: rgb(239 228 210 / 7%);
+  padding: 0.15rem 0.35rem;
+  color: var(--phosphor);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.workspace-docs-steps {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.3rem;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-docs-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  color: rgb(239 228 210 / 68%);
+  font-size: 0.875rem;
+  line-height: 1.8;
+}
+
+.workspace-docs-steps li > span {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid rgb(198 207 114 / 35%);
+  border-radius: 50%;
+  color: var(--phosphor);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.workspace-docs-steps strong {
+  color: var(--paper);
+  font-weight: 500;
+}
+
+.workspace-docs-code {
+  overflow-x: auto;
+  margin-top: 1rem;
+  border: 1px solid rgb(239 228 210 / 10%);
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 22%);
+  padding: 1rem;
+  color: rgb(239 228 210 / 75%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.8;
+}
+
+.workspace-docs-toc {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .workspace-docs {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+
+  .workspace-docs-sidebar {
+    top: 1rem;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    padding-top: 1.5rem;
+  }
+
+  .workspace-docs-sidebar nav {
+    display: block;
+    min-width: 0;
+  }
+
+  .workspace-docs-sidebar .workspace-doc-link {
+    padding: 8px 10px;
+  }
+
+  .workspace-docs-sidebar-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 1.5rem 0.5rem;
+    color: var(--phosphor);
+    font-size: 10px;
+    text-decoration: none;
+  }
+
+  .workspace-docs-article {
+    padding-top: 1.5rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .workspace-docs {
+    grid-template-columns: 190px minmax(0, 760px) 140px;
+    gap: 2.5rem;
+  }
+
+  .workspace-docs-toc {
+    position: sticky;
+    top: 1rem;
+    display: block;
+    align-self: start;
+    padding-top: 1.5rem;
+  }
+
+  .workspace-docs-toc nav {
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .workspace-docs-toc nav a {
+    color: rgb(239 228 210 / 48%);
+    font-size: 10px;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+
+  .workspace-docs-toc nav a:hover {
+    color: var(--phosphor);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

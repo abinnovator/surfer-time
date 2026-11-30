@@ -28,6 +28,7 @@ export async function ensureSchema() {
       user_id text NOT NULL,
       heartbeat_id text NOT NULL,
       project text NOT NULL,
+      project_name text NOT NULL,
       activity text NOT NULL,
       started_at timestamptz NOT NULL,
       ended_at timestamptz NOT NULL,
@@ -38,8 +39,41 @@ export async function ensureSchema() {
     )
   `;
     await sql `
+    ALTER TABLE heartbeats ADD COLUMN IF NOT EXISTS project_name text
+  `;
+    await sql `
+    UPDATE heartbeats SET project_name = project WHERE project_name IS NULL
+  `;
+    await sql `
+    ALTER TABLE heartbeats ALTER COLUMN project_name SET NOT NULL
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS tracked_projects (
+      user_id text NOT NULL,
+      project_name text NOT NULL,
+      github_url text,
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, project_name)
+    )
+  `;
+    await sql `
+    INSERT INTO tracked_projects (user_id, project_name)
+    SELECT DISTINCT user_id, project_name FROM heartbeats
+    ON CONFLICT (user_id, project_name) DO NOTHING
+  `;
+    await sql `
     CREATE INDEX IF NOT EXISTS heartbeats_user_started_idx
     ON heartbeats (user_id, started_at DESC)
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS github_accounts (
+      user_id text PRIMARY KEY,
+      provider_user_id text NOT NULL UNIQUE,
+      login text NOT NULL,
+      display_name text,
+      avatar_url text,
+      linked_at timestamptz NOT NULL DEFAULT now()
+    )
   `;
     await sql `
     CREATE TABLE IF NOT EXISTS hackclub_accounts (

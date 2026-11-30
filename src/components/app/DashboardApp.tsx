@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  CircleHelp,
   Clock3,
   Code2,
   Copy,
@@ -38,7 +37,17 @@ const navigation = [
   { path: "/app/integrations", label: "OAuth", icon: Unplug },
 ]
 
-const projects = [
+type ProjectView = {
+  slug: string
+  name: string
+  time: string
+  today: string
+  activity: string
+  color: string
+  githubUrl?: string | null
+}
+
+const projects: ProjectView[] = [
   { slug: "surfer-time", name: "Surfer Time", time: "86h 24m", today: "3h 18m", activity: "Active today", color: "var(--phosphor)" },
   { slug: "harbor-cli", name: "Harbor CLI", time: "64h 08m", today: "1h 42m", activity: "Active today", color: "var(--copper)" },
   { slug: "field-notes", name: "Field Notes", time: "42h 51m", today: "—", activity: "Last active 4 days ago", color: "var(--amber)" },
@@ -63,7 +72,8 @@ const weekActivity = [
 ]
 
 type ApiProject = {
-  project: string
+  project_name: string
+  github_url: string | null
   total_seconds: number
   last_active: string
 }
@@ -123,8 +133,9 @@ function projectFromApi(project: ApiProject) {
   const lastActive = new Date(project.last_active)
   const isToday = lastActive.toDateString() === new Date().toDateString()
   return {
-    slug: project.project.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
-    name: project.project,
+    slug: project.project_name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+    name: project.project_name,
+    githubUrl: project.github_url,
     time: formatDuration(project.total_seconds),
     today: isToday ? "today" : "—",
     activity: isToday ? "Active today" : `Last active ${lastActive.toLocaleDateString()}`,
@@ -591,7 +602,7 @@ function ProjectRow({
   project,
   onNavigate,
 }: {
-  project: (typeof projects)[number]
+  project: ProjectView
   onNavigate: Navigate
 }) {
   return (
@@ -715,7 +726,7 @@ function ProjectDetail({
   isDemo,
   getAuthToken,
 }: {
-  project: (typeof projects)[number]
+  project: ProjectView
   onNavigate: Navigate
   isDemo: boolean
   getAuthToken?: () => Promise<string | null>
@@ -723,6 +734,7 @@ function ProjectDetail({
   const [detail, setDetail] = useState<{
     totalSeconds: number
     heartbeatCount: number
+    githubUrl: string | null
     activityTotals: { activity: string; seconds: number }[]
     dailyActivity: { day: string; seconds: number }[]
     recentHeartbeats: { id: string; activity: string; started_at: string; duration_seconds: number; source: string | null }[]
@@ -822,6 +834,17 @@ function ProjectDetail({
           </div>
         }
       />
+      {(detail?.githubUrl ?? project.githubUrl) && (
+        <a
+          href={detail?.githubUrl ?? project.githubUrl ?? undefined}
+          target="_blank"
+          rel="noreferrer"
+          className="workspace-text-link mb-6"
+        >
+          <Code2 className="size-3.5" /> Open GitHub repository
+          <SquareArrowOutUpRight className="size-3" />
+        </a>
+      )}
       <div className="grid gap-3 lg:grid-cols-[1.2fr_0.8fr]">
         <Panel className="p-5 sm:p-7">
           <Eyebrow>Activity by day</Eyebrow>
@@ -902,128 +925,124 @@ function ProjectDetail({
   )
 }
 
-const docs = [
-  {
-    id: "getting-started",
-    title: "Getting started",
-    icon: Sparkles,
-    summary: "Bring your workday into view.",
-    body: "Install the local Surfer Time companion, choose the editors and tools you want to include, and let it run quietly in the background. Activity is grouped by project; you do not need to start or stop a timer.",
-  },
-  {
-    id: "integrations",
-    title: "Integrations",
-    icon: Zap,
-    summary: "Connect the tools you already use.",
-    body: "Editor integrations identify coding, reviewing, and testing activity. GitHub and account providers are optional. Manage connections in OAuth / Integrations; disconnecting a service does not remove your local history.",
-  },
-  {
-    id: "work-token",
-    title: "Work Token",
-    icon: Shield,
-    summary: "A private signal for effort, not content.",
-    body: "Create a Work Token under Integrations. It is shown once; the server stores only its SHA-256 hash. Send it as a Bearer credential to POST /api/heartbeats with heartbeatId (UUID), project, activity (hands_on, ai_assisted, reviewing, testing, or other), startedAt, endedAt, and durationSeconds (1–900). Retries using the same heartbeatId are idempotent.",
-  },
-]
-
 function DocsPage() {
   return (
     <div>
       <PageIntro
-        eyebrow="The field guide"
+        eyebrow="Surfer Time · handbook"
         title="Docs"
-        description="A practical guide to Surfer Time. This documentation preview uses demonstration content."
+        description="The essentials for setting up Surfer Time, linking your projects, and sending activity."
       />
-      <div className="grid gap-7 lg:grid-cols-[230px_1fr]">
-        <aside className="self-start lg:sticky lg:top-8">
-          <Eyebrow>In this guide</Eyebrow>
-          <nav className="mt-3 flex gap-2 overflow-x-auto lg:flex-col">
-            {docs.map((doc) => (
-              <a key={doc.id} href={`#${doc.id}`} className="workspace-doc-link whitespace-nowrap">
-                {doc.title}
-              </a>
-            ))}
-            <a href="#api" className="workspace-doc-link whitespace-nowrap">API reference</a>
+      <div className="workspace-docs">
+        <aside className="workspace-docs-sidebar">
+          <p className="workspace-docs-group">Start here</p>
+          <nav aria-label="Documentation sections">
+            <a href="#overview" className="workspace-doc-link">Overview</a>
+            <a href="#setup" className="workspace-doc-link">Quickstart</a>
           </nav>
-          <div className="mt-6 hidden border-t border-white/10 pt-5 text-xs leading-relaxed text-paper/45 lg:block">
-            <CircleHelp className="mb-2 size-4 text-copper" />
-            Not finding what you need? Documentation is still taking shape.
-          </div>
+          <p className="workspace-docs-group mt-6">Using Surfer Time</p>
+          <nav>
+            <a href="#projects" className="workspace-doc-link">Projects &amp; GitHub</a>
+            <a href="#tokens" className="workspace-doc-link">Work Tokens</a>
+            <a href="#privacy" className="workspace-doc-link">Privacy</a>
+          </nav>
+          <p className="workspace-docs-group mt-6">Reference</p>
+          <nav>
+            <a href="#api-reference" className="workspace-doc-link">API reference</a>
+          </nav>
+          <a href="/api/docs" target="_blank" rel="noreferrer" className="workspace-docs-sidebar-cta">
+            Interactive API docs <SquareArrowOutUpRight className="size-3" />
+          </a>
         </aside>
-        <div className="space-y-3">
-          {docs.map(({ id, title, icon: Icon, summary, body }, index) => (
-            <Panel key={id} className="scroll-mt-6 p-5 sm:p-7" >
-              <article id={id}>
-                <div className="flex items-center gap-3">
-                  <span className="flex size-8 items-center justify-center rounded-full bg-phosphor/10 text-phosphor"><Icon className="size-4" /></span>
-                  <span className="font-mono text-[9px] tracking-wider text-paper/40">0{index + 1}</span>
-                </div>
-                <h2 className="workspace-section-title mt-4">{title}</h2>
-                <p className="mt-1 text-sm text-phosphor/80">{summary}</p>
-                <p className="mt-4 max-w-2xl text-sm leading-7 text-paper/65">{body}</p>
-              </article>
-            </Panel>
-          ))}
-          <Panel className="scroll-mt-6 p-5 sm:p-7">
-            <article id="api">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <Eyebrow>Reference · OpenAPI 3.1</Eyebrow>
-                  <h2 className="workspace-section-title mt-2">Surfer Time API</h2>
-                </div>
-                <a
-                  href="/api/docs"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="workspace-button-primary"
-                >
-                  Explore API <SquareArrowOutUpRight className="size-3.5" />
-                </a>
-              </div>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-paper/65">
-                Interactive reference with request schemas, authentication, response shapes, and error codes. Use “Authorize” in Swagger UI to try protected endpoints with credentials you control.
-              </p>
-              <div className="mt-5 grid gap-2 sm:grid-cols-2">
-                {[
-                  ["POST", "/api/heartbeats", "Work Token"],
-                  ["GET", "/api/dashboard", "Clerk session"],
-                  ["GET", "/api/projects/{project}", "Clerk session"],
-                  ["GET · POST · DELETE", "/api/work-tokens", "Clerk session"],
-                  ["GET · DELETE", "/api/integrations/hackclub", "Clerk session"],
-                ].map(([method, path, auth]) => (
-                  <div key={`${method}-${path}`} className="rounded-lg border border-white/[0.06] bg-black/15 px-3 py-2.5">
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <span className="font-mono text-[9px] tracking-wide text-phosphor">{method}</span>
-                      <code className="font-mono text-[10px] text-paper/80">{path}</code>
-                    </div>
-                    <p className="mt-1 text-[9px] text-paper/40">Authentication: {auth}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-5">
-                <p className="mb-2 text-xs text-paper/65">Heartbeat example</p>
-                <pre className="overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-4 font-mono text-[10px] leading-relaxed text-paper/70"><code>{`curl -X POST /api/heartbeats \\
+
+        <article className="workspace-docs-article">
+          <div className="workspace-docs-breadcrumb">Guides <span>/</span> Overview</div>
+          <section id="overview" className="workspace-doc-section">
+            <p className="workspace-eyebrow">Surfer Time handbook</p>
+            <h2 className="workspace-docs-title">A clearer view of your work.</h2>
+            <p className="workspace-docs-lead">
+              Surfer Time turns short editor activity signals into a private, useful record of where your time goes. It stores project names, timing, activity type, and optional repository links — never your source code.
+            </p>
+          </section>
+
+          <section id="setup" className="workspace-doc-section">
+            <p className="workspace-eyebrow">01 · Setup</p>
+            <h3>Quickstart</h3>
+            <ol className="workspace-docs-steps">
+              <li><span>1</span><p>Sign in and create a Work Token in <strong>OAuth / Integrations</strong>. Copy it now; the secret is shown once.</p></li>
+              <li><span>2</span><p>Configure your editor companion with the API origin and Work Token.</p></li>
+              <li><span>3</span><p>Send a heartbeat every few minutes while the editor is active. The same heartbeat ID can be safely retried.</p></li>
+            </ol>
+          </section>
+
+          <section id="projects" className="workspace-doc-section">
+            <p className="workspace-eyebrow">02 · Projects</p>
+            <h3>Project names &amp; GitHub remotes</h3>
+            <p>
+              A project is the basename of the folder currently opened in the editor — for example, <code>surfer-time</code>, not <code>/Users/you/code/surfer-time</code>. The editor integration should read the folder's Git remote locally and include it as <code>repositoryUrl</code>. Neon stores that GitHub URL with the signed-in user's project record.
+            </p>
+            <p>
+              HTTPS remotes and standard <code>git@github.com:owner/repo.git</code> remotes are accepted. If no GitHub remote exists, omit the field. Linking a GitHub account under Integrations is separate and is not required to attach a public repository URL.
+            </p>
+          </section>
+
+          <section id="tokens" className="workspace-doc-section">
+            <p className="workspace-eyebrow">03 · Credentials</p>
+            <h3>Work Tokens</h3>
+            <p>
+              A Work Token is a device credential for heartbeat uploads. Store it in your editor's secure secret storage; never commit it or put it in a browser bundle. The API stores only a SHA-256 hash. Revoke a token any time from Integrations.
+            </p>
+          </section>
+
+          <section id="privacy" className="workspace-doc-section">
+            <p className="workspace-eyebrow">04 · Privacy</p>
+            <h3>Effort, not content</h3>
+            <p>
+              Heartbeats contain an idempotency ID, project folder name, activity category, start/end timestamps, duration, optional source, and optional GitHub remote. No source files, diffs, prompts, or editor contents are transmitted by this API.
+            </p>
+          </section>
+
+          <section id="api-reference" className="workspace-doc-section">
+            <p className="workspace-eyebrow">05 · API</p>
+            <h3>Heartbeat endpoint</h3>
+            <p>Authenticate with <code>Authorization: Bearer st_…</code>. Use ISO 8601 timestamps and a UUID for <code>heartbeatId</code>.</p>
+            <pre className="workspace-docs-code"><code>{`curl -X POST /api/heartbeats \\
   -H 'Authorization: Bearer st_YOUR_WORK_TOKEN' \\
   -H 'Content-Type: application/json' \\
   -d '{
     "heartbeatId": "e78ca881-57f5-4ae3-873b-13248ee5cc0b",
-    "project": "Surfer Time",
+    "projectName": "surfer-time",
+    "repositoryUrl": "git@github.com:example/surfer-time.git",
     "activity": "hands_on",
-    "startedAt": "2026-11-29T10:00:00.000Z",
-    "endedAt": "2026-11-29T10:05:00.000Z",
+    "startedAt": "2026-11-30T10:00:00.000Z",
+    "endedAt": "2026-11-30T10:05:00.000Z",
     "durationSeconds": 300,
     "source": "vscode"
   }'`}</code></pre>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[10px] text-paper/50">
-                <span>201 created</span><span>200 duplicate ignored</span><span>400 invalid payload</span><span>401 invalid token</span><span>429 rate limited</span>
-              </div>
-              <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="workspace-text-link mt-5">
-                Download OpenAPI JSON <ArrowRight className="size-3.5" />
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a href="/api/docs" target="_blank" rel="noreferrer" className="workspace-button-primary">
+                Open interactive docs <SquareArrowOutUpRight className="size-3.5" />
               </a>
-            </article>
-          </Panel>
-        </div>
+              <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="workspace-button-quiet">
+                OpenAPI JSON <ArrowRight className="size-3.5" />
+              </a>
+            </div>
+          </section>
+        </article>
+
+        <aside className="workspace-docs-toc">
+          <p className="workspace-docs-group">On this page</p>
+          <nav aria-label="On this page">
+            {[
+              ["overview", "Overview"],
+              ["setup", "Quickstart"],
+              ["projects", "Projects & GitHub"],
+              ["tokens", "Work Tokens"],
+              ["privacy", "Privacy"],
+              ["api-reference", "API reference"],
+            ].map(([id, title]) => <a key={id} href={`#${id}`}>{title}</a>)}
+          </nav>
+        </aside>
       </div>
     </div>
   )
@@ -1302,6 +1321,10 @@ function IntegrationsPage({
     connected: boolean
     account: { email?: string | null; display_name?: string | null } | null
   } | null>(null)
+  const [github, setGithub] = useState<{
+    connected: boolean
+    account: { login: string; display_name?: string | null } | null
+  } | null>(null)
   const [integrationError, setIntegrationError] = useState("")
 
   useEffect(() => {
@@ -1331,6 +1354,52 @@ function IntegrationsPage({
     return () => { active = false }
   }, [getAuthToken, isDemo])
 
+  useEffect(() => {
+    if (isDemo || !getAuthToken) return
+    let active = true
+    void (async () => {
+      try {
+        const token = await getAuthToken()
+        const response = await fetch("/api/integrations/github", {
+          headers: token ? { authorization: `Bearer ${token}` } : {},
+        })
+        const result = await response.json() as {
+          connected?: boolean
+          account?: { login: string; display_name?: string | null } | null
+          error?: string
+          missing?: string[]
+        }
+        if (!response.ok) {
+          const suffix = result.missing?.length ? ` Missing: ${result.missing.join(", ")}.` : ""
+          throw new Error(`${result.error ?? "Could not load GitHub status."}${suffix}`)
+        }
+        if (active) setGithub({ connected: Boolean(result.connected), account: result.account ?? null })
+      } catch (error) {
+        if (active) setIntegrationError(error instanceof Error ? error.message : "Could not load GitHub status.")
+      }
+    })()
+    return () => { active = false }
+  }, [getAuthToken, isDemo])
+
+  async function disconnectGitHub() {
+    if (!getAuthToken) return
+    setIntegrationError("")
+    try {
+      const token = await getAuthToken()
+      const response = await fetch("/api/integrations/github", {
+        method: "DELETE",
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      })
+      if (!response.ok) {
+        const result = await response.json() as { error?: string }
+        throw new Error(result.error ?? "Could not disconnect GitHub.")
+      }
+      setGithub({ connected: false, account: null })
+    } catch (error) {
+      setIntegrationError(error instanceof Error ? error.message : "Could not disconnect GitHub.")
+    }
+  }
+
   async function disconnectHackClub() {
     if (!getAuthToken) return
     setIntegrationError("")
@@ -1351,7 +1420,7 @@ function IntegrationsPage({
   }
 
   const integrations = [
-    { name: "GitHub", type: "Clerk sign-in", detail: "Enable GitHub as a sign-in provider in your Clerk dashboard.", icon: Code2 },
+    { name: "GitHub", type: "OAuth account", detail: "Link your GitHub identity. Project repository links are sent by the editor with each heartbeat.", icon: Code2 },
     { name: "Hack Club", type: "OAuth account", detail: "Link a Hack Club account to your signed-in Surfer Time profile.", icon: Sparkles },
     { name: "Google", type: "Clerk sign-in", detail: "Enable Google as a sign-in provider in your Clerk dashboard.", icon: SquareArrowOutUpRight },
     { name: "VS Code", type: "Editor", detail: "Editor event collection is not enabled yet.", icon: Code2 },
@@ -1380,14 +1449,17 @@ function IntegrationsPage({
         <span className="font-mono text-[10px] text-paper/45">
           {isDemo
             ? `${Object.values(connected).filter(Boolean).length} DEMO`
-            : `${Number(hackClub?.connected)} LINKED`}
+            : `${Number(hackClub?.connected) + Number(github?.connected)} LINKED`}
         </span>
       </div>
       <div className="grid gap-x-8 sm:grid-cols-2">
         {integrations.map(({ name, type, detail, icon: Icon }) => {
           const isHackClub = name === "Hack Club"
+          const isGitHub = name === "GitHub"
           const isConnected = isHackClub
             ? (isDemo ? Boolean(connected[name]) : Boolean(hackClub?.connected))
+            : isGitHub
+              ? (isDemo ? Boolean(connected[name]) : Boolean(github?.connected))
             : isDemo && Boolean(connected[name])
           return (
             <article key={name} className="flex items-center gap-4 border-b border-white/10 py-5">
@@ -1402,9 +1474,13 @@ function IntegrationsPage({
                   <span className={`mr-1 inline-block size-1 rounded-full ${isConnected ? "bg-phosphor" : "bg-paper/35"}`} />
                   {isHackClub && !isDemo && hackClub?.connected
                     ? `Connected${hackClub.account?.display_name ? ` · ${hackClub.account.display_name}` : ""}`
+                    : isGitHub && !isDemo && github?.connected
+                      ? `Connected · @${github.account?.login}`
                     : isConnected
                       ? (isDemo ? "Connected · demo" : "Available in Clerk")
                       : isHackClub && !isDemo && !hackClub
+                        ? "Checking connection…"
+                      : isGitHub && !isDemo && !github
                         ? "Checking connection…"
                         : isDemo
                           ? "Not connected · demo"
@@ -1413,7 +1489,7 @@ function IntegrationsPage({
                             : "Provider / editor setup"}
                 </p>
               </div>
-              {isHackClub ? (
+              {isHackClub || isGitHub ? (
                 isDemo ? (
                   <button
                     type="button"
@@ -1423,11 +1499,11 @@ function IntegrationsPage({
                     {isConnected ? "Disconnect" : "Connect"}
                   </button>
                 ) : isConnected ? (
-                  <button type="button" onClick={disconnectHackClub} className="workspace-button-quiet shrink-0">
+                  <button type="button" onClick={isGitHub ? disconnectGitHub : disconnectHackClub} className="workspace-button-quiet shrink-0">
                     Disconnect
                   </button>
                 ) : (
-                  <a href="/api/integrations/hackclub/connect" className="workspace-button-primary shrink-0">
+                  <a href={`/api/integrations/${isGitHub ? "github" : "hackclub"}/connect`} className="workspace-button-primary shrink-0">
                     Connect
                   </a>
                 )
