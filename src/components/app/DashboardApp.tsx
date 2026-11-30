@@ -1,5 +1,5 @@
-import { SignInButton, UserButton, useAuth } from "@clerk/react"
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { SignInButton, UserButton, useAuth, useSession, useSessionList, useUser } from "@clerk/react"
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,6 +25,8 @@ import {
   Unplug,
   Zap,
 } from "lucide-react"
+
+const EffortDoughnut = lazy(() => import("./EffortDoughnut"))
 
 type Navigate = (path: string) => void
 
@@ -335,7 +337,10 @@ function DashboardWorkspace({
             <span className="font-display text-xl">Surfer Time</span>
           </AppLink>
           {isDemo ? (
-            <p>Demo data currently</p>
+            <div className="rounded-full border border-amber/25 bg-amber/5 px-3 py-1.5 text-right">
+              <p className="font-mono text-[9px] tracking-wider text-amber uppercase">Demo data</p>
+              <p className="mt-0.5 text-[9px] text-paper/45">Set Clerk publishable key, then restart Vite</p>
+            </div>
           ) : <UserButton />}
         </div>
 
@@ -345,10 +350,15 @@ function DashboardWorkspace({
             <ProjectsPage onNavigate={onNavigate} isDemo={isDemo} dashboard={dashboard} />
           )}
           {section === "projects" && slug && project && (
-            <ProjectDetail project={project} onNavigate={onNavigate} />
+            <ProjectDetail
+              project={project}
+              onNavigate={onNavigate}
+              isDemo={isDemo}
+              getAuthToken={getAuthToken}
+            />
           )}
           {section === "docs" && <DocsPage />}
-          {section === "settings" && <SettingsPage />}
+          {section === "settings" && <SettingsPage isDemo={isDemo} />}
           {section === "integrations" && (
             <IntegrationsPage
               connected={connected}
@@ -719,6 +729,7 @@ function ProjectDetail({
   } | null>(null)
   const [loading, setLoading] = useState(!isDemo)
   const [error, setError] = useState("")
+  const [referenceDate] = useState(() => new Date())
   const demoSessions = [
     { time: "Today · 10:14", label: "Feature development", kind: "Hands-on", duration: project.today },
     { time: "Yesterday · 16:42", label: "Test suite and cleanup", kind: "Testing", duration: "1h 08m" },
@@ -760,7 +771,7 @@ function ProjectDetail({
         color: ["var(--phosphor)", "var(--copper)", "var(--amber)", "#819b83"][index % 4],
       }))
   const dailyRows = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(Date.now() - (6 - index) * 24 * 60 * 60 * 1000)
+    const date = new Date(referenceDate.getTime() - (6 - index) * 24 * 60 * 60 * 1000)
     const day = date.toISOString().slice(0, 10)
     return {
       day: date.toLocaleDateString(undefined, { weekday: "short" }),
@@ -837,33 +848,32 @@ function ProjectDetail({
         <Panel className="p-5 sm:p-7">
           <Eyebrow>Effort mix</Eyebrow>
           <h2 className="workspace-section-title mt-1">How it came together</h2>
-          <div className="mt-6 space-y-4">
-            {activity.map((row) => (
-              <div key={row.label}>
-                <div className="mb-1.5 flex justify-between text-xs">
-                  <span className="text-paper/70">{row.label}</span>
-                  <span className="font-mono text-paper/70">
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            {activity.length > 0 && (
+              <div className="relative h-36 w-36 shrink-0" role="img" aria-label="Effort mix doughnut chart">
+                <Suspense fallback={<div className="h-full w-full animate-pulse rounded-full bg-white/5" />}>
+                  <EffortDoughnut
+                    isDemo={isDemo}
+                    activity={activity.map((row) => ({ label: row.label, seconds: row.seconds }))}
+                  />
+                </Suspense>
+              </div>
+            )}
+            <div className="min-w-[155px] flex-1 space-y-3">
+              {activity.map((row) => (
+                <div key={row.label} className="flex items-center gap-2">
+                  <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                  <span className="text-xs capitalize text-paper/70">{row.label}</span>
+                  <span className="ml-auto font-mono text-[10px] text-paper/70">
                     {isDemo ? row.value : formatDuration(row.seconds)}
                   </span>
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-background/60">
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${isDemo
-                        ? row.amount
-                        : detail
-                          ? Math.max(3, row.seconds / Math.max(1, ...detail.activityTotals.map((item) => item.seconds)) * 100)
-                          : 0}%`,
-                      backgroundColor: row.color,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-            {!isDemo && !loading && !error && !activity.length && (
-              <p className="text-xs text-paper/45">No activity breakdown yet.</p>
-            )}
+              ))}
+              {!isDemo && !loading && !error && !activity.length && (
+                <p className="text-xs text-paper/45">No activity breakdown yet.</p>
+              )}
+              {loading && <p className="text-xs text-paper/45">Loading effort mix…</p>}
+            </div>
           </div>
         </Panel>
       </div>
@@ -914,13 +924,6 @@ const docs = [
     summary: "A private signal for effort, not content.",
     body: "Create a Work Token under Integrations. It is shown once; the server stores only its SHA-256 hash. Send it as a Bearer credential to POST /api/heartbeats with heartbeatId (UUID), project, activity (hands_on, ai_assisted, reviewing, testing, or other), startedAt, endedAt, and durationSeconds (1–900). Retries using the same heartbeatId are idempotent.",
   },
-  {
-    id: "api",
-    title: "API reference",
-    icon: Code2,
-    summary: "A small interface for your own tools.",
-    body: "POST /api/heartbeats accepts Work Token-authenticated activity and GET /api/dashboard returns the signed-in user’s aggregated time, projects, and activity totals. The dashboard reads this summary through Clerk-authenticated requests. Invalid payloads return 400, invalid or revoked tokens return 401, and duplicate heartbeat IDs are acknowledged without inserting twice.",
-  },
 ]
 
 function DocsPage() {
@@ -940,6 +943,7 @@ function DocsPage() {
                 {doc.title}
               </a>
             ))}
+            <a href="#api" className="workspace-doc-link whitespace-nowrap">API reference</a>
           </nav>
           <div className="mt-6 hidden border-t border-white/10 pt-5 text-xs leading-relaxed text-paper/45 lg:block">
             <CircleHelp className="mb-2 size-4 text-copper" />
@@ -960,13 +964,238 @@ function DocsPage() {
               </article>
             </Panel>
           ))}
+          <Panel className="scroll-mt-6 p-5 sm:p-7">
+            <article id="api">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <Eyebrow>Reference · OpenAPI 3.1</Eyebrow>
+                  <h2 className="workspace-section-title mt-2">Surfer Time API</h2>
+                </div>
+                <a
+                  href="/api/docs"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="workspace-button-primary"
+                >
+                  Explore API <SquareArrowOutUpRight className="size-3.5" />
+                </a>
+              </div>
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-paper/65">
+                Interactive reference with request schemas, authentication, response shapes, and error codes. Use “Authorize” in Swagger UI to try protected endpoints with credentials you control.
+              </p>
+              <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                {[
+                  ["POST", "/api/heartbeats", "Work Token"],
+                  ["GET", "/api/dashboard", "Clerk session"],
+                  ["GET", "/api/projects/{project}", "Clerk session"],
+                  ["GET · POST · DELETE", "/api/work-tokens", "Clerk session"],
+                  ["GET · DELETE", "/api/integrations/hackclub", "Clerk session"],
+                ].map(([method, path, auth]) => (
+                  <div key={`${method}-${path}`} className="rounded-lg border border-white/[0.06] bg-black/15 px-3 py-2.5">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="font-mono text-[9px] tracking-wide text-phosphor">{method}</span>
+                      <code className="font-mono text-[10px] text-paper/80">{path}</code>
+                    </div>
+                    <p className="mt-1 text-[9px] text-paper/40">Authentication: {auth}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-5">
+                <p className="mb-2 text-xs text-paper/65">Heartbeat example</p>
+                <pre className="overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-4 font-mono text-[10px] leading-relaxed text-paper/70"><code>{`curl -X POST /api/heartbeats \\
+  -H 'Authorization: Bearer st_YOUR_WORK_TOKEN' \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "heartbeatId": "e78ca881-57f5-4ae3-873b-13248ee5cc0b",
+    "project": "Surfer Time",
+    "activity": "hands_on",
+    "startedAt": "2026-11-29T10:00:00.000Z",
+    "endedAt": "2026-11-29T10:05:00.000Z",
+    "durationSeconds": 300,
+    "source": "vscode"
+  }'`}</code></pre>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[10px] text-paper/50">
+                <span>201 created</span><span>200 duplicate ignored</span><span>400 invalid payload</span><span>401 invalid token</span><span>429 rate limited</span>
+              </div>
+              <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="workspace-text-link mt-5">
+                Download OpenAPI JSON <ArrowRight className="size-3.5" />
+              </a>
+            </article>
+          </Panel>
         </div>
       </div>
     </div>
   )
 }
 
-function SettingsPage() {
+function SettingsPage({ isDemo }: { isDemo: boolean }) {
+  return isDemo ? <DemoSettingsPage /> : <AccountSettingsPage />
+}
+
+function AccountSettingsPage() {
+  const { isLoaded: userLoaded, user } = useUser()
+  const { isLoaded: sessionsLoaded, sessions } = useSessionList()
+  const { session: currentSession } = useSession()
+  const [name, setName] = useState("")
+  const [privacy, setPrivacy] = useState({ sync: false, idle: true, analytics: false })
+  const [status, setStatus] = useState("")
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+    setName(user.fullName ?? "")
+    const stored = user.unsafeMetadata.surferTimePreferences
+    if (typeof stored === "object" && stored !== null) {
+      const saved = stored as Record<string, unknown>
+      setPrivacy({
+        sync: saved.sync === true,
+        idle: saved.idle !== false,
+        analytics: saved.analytics === true,
+      })
+    }
+  }, [user])
+
+  if (!userLoaded || !user) {
+    return <p className="py-12 text-center text-sm text-paper/55">Loading account settings…</p>
+  }
+  const currentUser = user
+  const currentSessions = sessions ?? []
+
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault()
+    setSaving(true)
+    setError("")
+    setStatus("")
+    const [firstName = "", ...rest] = name.trim().split(/\s+/)
+    try {
+      await currentUser.update({ firstName: firstName || null, lastName: rest.join(" ") || null })
+      setStatus("Profile updated.")
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not update your profile.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function savePreferences() {
+    setSaving(true)
+    setError("")
+    setStatus("")
+    try {
+      await currentUser.updateMetadata({ unsafeMetadata: { surferTimePreferences: privacy } })
+      setStatus("Preferences saved to your account.")
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save your preferences.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function revokeSession(id: string) {
+    if (!window.confirm("Revoke this session? The device will need to sign in again.")) return
+    setError("")
+    setStatus("")
+    try {
+      await currentSessions.find((item) => item.id === id)?.remove()
+      setStatus("Session revoked.")
+    } catch (revokeError) {
+      setError(revokeError instanceof Error ? revokeError.message : "Could not revoke this session.")
+    }
+  }
+
+  return (
+    <div>
+      <PageIntro
+        eyebrow="Your account"
+        title="Settings"
+        description="Profile and active sessions are managed by Clerk. Preference choices are saved to your Clerk user profile; the related product features are not enabled yet."
+      />
+      {error && <p role="alert" className="mb-4 text-sm text-[#e18b76]">{error}</p>}
+      {status && <p role="status" className="mb-4 text-sm text-phosphor">{status}</p>}
+      <div className="grid gap-3 lg:grid-cols-[1.1fr_0.9fr]">
+        <Panel className="p-5 sm:p-7">
+          <Eyebrow>Profile · Clerk</Eyebrow>
+          <h2 className="workspace-section-title mt-1">A few details</h2>
+          <form onSubmit={saveProfile} className="mt-6 space-y-4">
+            <label className="workspace-field-label">
+              Display name
+              <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" />
+            </label>
+            <label className="workspace-field-label">
+              Primary email
+              <input value={user.primaryEmailAddress?.emailAddress ?? "No primary email"} readOnly />
+            </label>
+            <div className="flex items-center gap-3 pt-1">
+              <button type="submit" disabled={saving} className="workspace-button-primary disabled:opacity-50">
+                {saving && <LoaderCircle className="size-3.5 animate-spin" />}
+                Save profile
+              </button>
+            </div>
+          </form>
+        </Panel>
+        <Panel className="p-5 sm:p-7">
+          <Eyebrow>Preference choices · Clerk metadata</Eyebrow>
+          <h2 className="workspace-section-title mt-1">Privacy, your way</h2>
+          <div className="mt-5 divide-y divide-white/10">
+            {[
+              { key: "sync" as const, label: "Cloud sync", detail: "Preference only; sync is not enabled yet." },
+              { key: "idle" as const, label: "Pause when idle", detail: "Preference only; automatic idle detection is not enabled." },
+              { key: "analytics" as const, label: "Anonymous diagnostics", detail: "Preference only; diagnostics are not collected." },
+            ].map((item) => (
+              <label key={item.key} className="flex cursor-pointer items-center justify-between gap-4 py-4">
+                <span>
+                  <span className="block text-sm text-paper/85">{item.label}</span>
+                  <span className="mt-1 block text-xs text-paper/45">{item.detail}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  className="workspace-switch"
+                  checked={privacy[item.key]}
+                  onChange={(event) => setPrivacy((current) => ({ ...current, [item.key]: event.target.checked }))}
+                />
+              </label>
+            ))}
+          </div>
+          <button type="button" disabled={saving} onClick={() => void savePreferences()} className="workspace-button-primary mt-4 disabled:opacity-50">
+            Save preferences
+          </button>
+        </Panel>
+      </div>
+      <Panel className="mt-3 p-5 sm:p-7">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><Eyebrow>Security · Clerk sessions</Eyebrow><h2 className="workspace-section-title mt-1">Active sessions</h2></div>
+          <span className="text-[10px] text-paper/40">{sessionsLoaded ? `${currentSessions.length} ACTIVE` : "LOADING"}</span>
+        </div>
+        <div className="mt-4 divide-y divide-white/10">
+          {!sessionsLoaded ? (
+            <p className="py-4 text-sm text-paper/50">Loading sessions…</p>
+          ) : currentSessions.length ? currentSessions.map((item) => {
+            const isCurrent = item.id === currentSession?.id
+            return (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex items-center gap-2 text-sm text-paper/75">
+                  <span className={`size-1.5 rounded-full ${isCurrent ? "bg-phosphor" : "bg-paper/25"}`} />
+                  Session since {item.createdAt.toLocaleString()} · Last active {item.lastActiveAt.toLocaleString()}
+                </span>
+                {isCurrent ? (
+                  <span className="text-[10px] text-phosphor">This device</span>
+                ) : (
+                  <button type="button" onClick={() => void revokeSession(item.id)} className="text-xs text-copper hover:text-paper">
+                    Revoke
+                  </button>
+                )}
+              </div>
+            )
+          }) : <p className="py-4 text-sm text-paper/55">No active sessions are listed.</p>}
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
+function DemoSettingsPage() {
   const [name, setName] = useState("Developer")
   const [email, setEmail] = useState("you@example.dev")
   const [saved, setSaved] = useState(false)
@@ -1157,7 +1386,9 @@ function IntegrationsPage({
       <div className="grid gap-x-8 sm:grid-cols-2">
         {integrations.map(({ name, type, detail, icon: Icon }) => {
           const isHackClub = name === "Hack Club"
-          const isConnected = isHackClub ? (isDemo ? Boolean(connected[name]) : Boolean(hackClub?.connected)) : Boolean(connected[name])
+          const isConnected = isHackClub
+            ? (isDemo ? Boolean(connected[name]) : Boolean(hackClub?.connected))
+            : isDemo && Boolean(connected[name])
           return (
             <article key={name} className="flex items-center gap-4 border-b border-white/10 py-5">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-paper/75"><Icon className="size-4" /></span>

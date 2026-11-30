@@ -6,8 +6,10 @@ import { Router } from "express";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
+import swaggerUi from "swagger-ui-express";
 import { z } from "zod";
 import { ensureSchema, query } from "./db.js";
+import { openApiSpec } from "./openapi.js";
 const port = Number(process.env.PORT ?? 3001);
 const appUrl = process.env.APP_URL ?? "http://localhost:5173";
 const hackClubIssuer = "https://auth.hackclub.com";
@@ -89,6 +91,9 @@ app.use(helmet({
 }));
 app.use(express.json({ limit: "16kb" }));
 const publicApi = Router();
+publicApi.get("/openapi.json", (_request, response) => {
+    response.json(openApiSpec);
+});
 const heartbeatLimit = rateLimit({
     windowMs: 60_000,
     limit: 60,
@@ -151,6 +156,14 @@ publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
     });
 });
 app.use("/api", publicApi);
+app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec, {
+    customSiteTitle: "Surfer Time API",
+    swaggerOptions: {
+        persistAuthorization: false,
+        displayRequestDuration: true,
+        filter: true,
+    },
+}));
 const privateApi = Router();
 if (process.env.CLERK_SECRET_KEY) {
     privateApi.use(clerkMiddleware());
@@ -180,6 +193,45 @@ privateApi.get("/dashboard", async (request, response) => {
         heartbeatCount: totals?.heartbeat_count ?? 0,
         projects,
         activityTotals,
+    });
+});
+privateApi.get("/projects/:project", async (request, response) => {
+    const userId = requireClerkUser(request, response);
+    if (!userId || !configured(response, ["DATABASE_URL"]))
+        return;
+    const projectName = z.string().trim().min(1).max(120).safeParse(request.params.project);
+    if (!projectName.success) {
+        response.status(400).json({ error: "Invalid project name." });
+        return;
+    }
+    const [totals] = await query(`SELECT COALESCE(SUM(duration_seconds), 0)::int AS total_seconds,
+       COUNT(*)::int AS heartbeat_count
+     FROM heartbeats WHERE user_id = $1 AND project = $2`, [userId, projectName.data]);
+    if (!totals?.heartbeat_count) {
+        response.status(404).json({ error: "Project activity not found." });
+        return;
+    }
+    const activityTotals = await query(`SELECT activity, SUM(duration_seconds)::int AS seconds
+     FROM heartbeats WHERE user_id = $1 AND project = $2
+     GROUP BY activity ORDER BY seconds DESC`, [userId, projectName.data]);
+    const dailyActivity = await query(`SELECT to_char((started_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
+       SUM(duration_seconds)::int AS seconds
+     FROM heartbeats
+     WHERE user_id = $1 AND project = $2
+       AND started_at >= now() - interval '7 days'
+     GROUP BY (started_at AT TIME ZONE 'UTC')::date
+     ORDER BY day`, [userId, projectName.data]);
+    const recentHeartbeats = await query(`SELECT id, activity, started_at::text, duration_seconds, source
+     FROM heartbeats WHERE user_id = $1 AND project = $2
+     ORDER BY started_at DESC LIMIT 20`, [userId, projectName.data]);
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+        project: projectName.data,
+        totalSeconds: totals.total_seconds,
+        heartbeatCount: totals.heartbeat_count,
+        activityTotals,
+        dailyActivity,
+        recentHeartbeats,
     });
 });
 privateApi.get("/work-tokens", async (request, response) => {

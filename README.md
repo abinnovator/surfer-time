@@ -16,8 +16,11 @@ proxied from Vite to `localhost:3001`.
 
 ### Clerk
 
-Create a Clerk application and add its Vite publishable key and server secret
-to `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. Enable the sign-in
+Create a Clerk application and add its publishable key and server secret
+to `CLERK_PUBLISHABLE_KEY` (or `VITE_CLERK_PUBLISHABLE_KEY`) and `CLERK_SECRET_KEY`. The
+publishable key is exposed to the browser; never expose the secret key. Restart
+the dev server after changing `.env`, because Vite reads its public key at startup.
+Enable the sign-in
 providers you want to offer (for example, Google and GitHub) in Clerk's
 dashboard. With no publishable key, `/app` stays in clearly labelled demo mode.
 
@@ -72,6 +75,30 @@ minute per client IP.
 The signed-in dashboard reads `GET /api/dashboard`; Work Token management is
 available at `GET` and `POST /api/work-tokens`, with revocation at
 `DELETE /api/work-tokens/:id`. These account routes require a Clerk session.
+
+## API reference
+
+When the server is running, browse the interactive Swagger UI at
+[`/api/docs`](http://localhost:5173/api/docs), or fetch the OpenAPI 3.1 JSON
+from [`/api/openapi.json`](http://localhost:5173/api/openapi.json). The reference
+documents request and response schemas, required credentials, and common error
+responses. Clerk session routes require a Clerk JWT; heartbeat ingestion
+requires a Work Token. Never paste production credentials into a shared
+Swagger instance.
+
+| Route | Authentication | Purpose |
+| --- | --- | --- |
+| `GET /api/health` | None | API health check |
+| `POST /api/heartbeats` | Work Token | Record one activity interval |
+| `GET /api/auth/me` | Clerk session | Return the current account ID |
+| `GET /api/dashboard` | Clerk session | Account-wide totals and project list |
+| `GET /api/projects/{project}` | Clerk session | Project totals, daily series, and recent heartbeats |
+| `GET /api/work-tokens` | Clerk session | List active token metadata |
+| `POST /api/work-tokens` | Clerk session | Create a one-time-display Work Token |
+| `DELETE /api/work-tokens/{id}` | Clerk session | Revoke a Work Token |
+| `GET /api/integrations/hackclub` | Clerk session | Check linked Hack Club identity |
+| `GET /api/integrations/hackclub/connect` | Clerk session | Begin Hack Club OAuth linking |
+| `DELETE /api/integrations/hackclub` | Clerk session | Remove the Hack Club link |
 
 ## Production
 

@@ -6,8 +6,10 @@ import { Router, type Request, type Response } from "express"
 import express from "express"
 import { rateLimit } from "express-rate-limit"
 import helmet from "helmet"
+import swaggerUi from "swagger-ui-express"
 import { z } from "zod"
 import { ensureSchema, query } from "./db.js"
+import { openApiSpec } from "./openapi.js"
 
 const port = Number(process.env.PORT ?? 3001)
 const appUrl = process.env.APP_URL ?? "http://localhost:5173"
@@ -103,6 +105,10 @@ app.use(
 app.use(express.json({ limit: "16kb" }))
 
 const publicApi = Router()
+publicApi.get("/openapi.json", (_request, response) => {
+  response.json(openApiSpec)
+})
+
 const heartbeatLimit = rateLimit({
   windowMs: 60_000,
   limit: 60,
@@ -180,6 +186,18 @@ publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
 })
 
 app.use("/api", publicApi)
+app.use(
+  "/api/docs",
+  swaggerUi.serve,
+  swaggerUi.setup(openApiSpec, {
+    customSiteTitle: "Surfer Time API",
+    swaggerOptions: {
+      persistAuthorization: false,
+      displayRequestDuration: true,
+      filter: true,
+    },
+  }),
+)
 
 const privateApi = Router()
 if (process.env.CLERK_SECRET_KEY) {
