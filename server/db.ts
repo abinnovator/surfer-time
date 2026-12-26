@@ -38,6 +38,9 @@ export async function ensureSchema() {
       project text NOT NULL,
       project_name text NOT NULL,
       activity text NOT NULL,
+      language text,
+      editor text,
+      operating_system text,
       started_at timestamptz NOT NULL,
       ended_at timestamptz NOT NULL,
       duration_seconds integer NOT NULL CHECK (duration_seconds BETWEEN 1 AND 900),
@@ -54,6 +57,15 @@ export async function ensureSchema() {
   `
   await sql`
     ALTER TABLE heartbeats ALTER COLUMN project_name SET NOT NULL
+  `
+  await sql`
+    ALTER TABLE heartbeats ADD COLUMN IF NOT EXISTS language text
+  `
+  await sql`
+    ALTER TABLE heartbeats ADD COLUMN IF NOT EXISTS editor text
+  `
+  await sql`
+    ALTER TABLE heartbeats ADD COLUMN IF NOT EXISTS operating_system text
   `
   await sql`
     CREATE TABLE IF NOT EXISTS tracked_projects (

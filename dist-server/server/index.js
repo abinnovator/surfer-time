@@ -29,6 +29,9 @@ const heartbeatSchema = z.object({
     projectName: folderNameSchema.optional(),
     project: folderNameSchema.optional(),
     repositoryUrl: repositoryRemoteSchema,
+    language: z.string().trim().min(1).max(60).nullable().optional(),
+    editor: z.string().trim().min(1).max(80).nullable().optional(),
+    operatingSystem: z.string().trim().min(1).max(80).nullable().optional(),
     activity: z.enum(activityTypes),
     startedAt: z.string().datetime({ offset: true }),
     endedAt: z.string().datetime({ offset: true }),
@@ -86,6 +89,17 @@ function configured(response, required) {
         missing,
     });
     return false;
+}
+function sendOAuthAuthorization(response, request, authorizeUrl) {
+    const acceptsJson = request.get("accept")
+        ?.split(",")
+        .some((mediaType) => mediaType.trim().split(";")[0] === "application/json");
+    if (acceptsJson) {
+        response.setHeader("Cache-Control", "no-store");
+        response.json({ authorizationUrl: authorizeUrl.toString() });
+        return;
+    }
+    response.redirect(authorizeUrl.toString());
 }
 function requireClerkUser(request, response) {
     if (!configured(response, ["CLERK_SECRET_KEY"]))
@@ -179,6 +193,80 @@ const heartbeatLimit = rateLimit({
 publicApi.get("/health", (_request, response) => {
     response.json({ status: "ok" });
 });
+publicApi.get("/users/:id/profile", async (request, response) => {
+    if (!configured(response, ["DATABASE_URL", "CLERK_SECRET_KEY"]))
+        return;
+    const userId = z.string().regex(/^user_[A-Za-z0-9]+$/).safeParse(request.params.id);
+    if (!userId.success) {
+        response.status(404).json({ error: "Public profile not found." });
+        return;
+    }
+    const clerkResponse = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(userId.data)}`, {
+        headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
+        signal: AbortSignal.timeout(10_000),
+    });
+    if (clerkResponse.status === 404) {
+        response.status(404).json({ error: "Public profile not found." });
+        return;
+    }
+    if (!clerkResponse.ok) {
+        throw new Error(`Clerk user lookup returned ${clerkResponse.status}`);
+    }
+    const clerkUser = z.object({
+        id: z.string(),
+        username: z.string().nullable().optional(),
+        first_name: z.string().nullable().optional(),
+        last_name: z.string().nullable().optional(),
+        image_url: z.string().url().nullable().optional(),
+        unsafe_metadata: z.record(z.string(), z.unknown()).optional(),
+    }).parse(await clerkResponse.json());
+    if (clerkUser.unsafe_metadata?.surferTimeProfilePublic !== true) {
+        response.status(404).json({ error: "Public profile not found." });
+        return;
+    }
+    const projects = await query(`SELECT h.project_name, SUM(h.duration_seconds)::int AS total_seconds, p.github_url
+     FROM heartbeats h
+     LEFT JOIN tracked_projects p ON p.user_id = h.user_id AND p.project_name = h.project_name
+     WHERE h.user_id = $1
+     GROUP BY h.project_name, p.github_url
+     ORDER BY total_seconds DESC
+     LIMIT 8`, [userId.data]);
+    const languages = await query(`SELECT language, SUM(duration_seconds)::int AS seconds
+     FROM heartbeats
+     WHERE user_id = $1 AND language IS NOT NULL
+     GROUP BY language
+     ORDER BY seconds DESC
+     LIMIT 12`, [userId.data]);
+    const editors = await query(`SELECT editor, SUM(duration_seconds)::int AS seconds
+     FROM heartbeats
+     WHERE user_id = $1 AND editor IS NOT NULL
+     GROUP BY editor
+     ORDER BY seconds DESC
+     LIMIT 12`, [userId.data]);
+    const operatingSystems = await query(`SELECT operating_system, SUM(duration_seconds)::int AS seconds
+     FROM heartbeats
+     WHERE user_id = $1 AND operating_system IS NOT NULL
+     GROUP BY operating_system
+     ORDER BY seconds DESC
+     LIMIT 12`, [userId.data]);
+    const [totals] = await query(`SELECT COALESCE(SUM(duration_seconds), 0)::int AS total_seconds
+     FROM heartbeats WHERE user_id = $1`, [userId.data]);
+    const name = [clerkUser.first_name, clerkUser.last_name].filter(Boolean).join(" ")
+        || clerkUser.username
+        || "Surfer Time user";
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+        id: clerkUser.id,
+        name,
+        username: clerkUser.username ?? clerkUser.id,
+        avatarUrl: clerkUser.image_url ?? null,
+        totalSeconds: totals?.total_seconds ?? 0,
+        projects,
+        languages,
+        editors,
+        operatingSystems,
+    });
+});
 publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
     if (!configured(response, ["DATABASE_URL"]))
         return;
@@ -219,8 +307,8 @@ publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
         return;
     }
     const [inserted] = await query(`INSERT INTO heartbeats
-      (id, user_id, heartbeat_id, project, project_name, activity, started_at, ended_at, duration_seconds, source)
-     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9)
+      (id, user_id, heartbeat_id, project, project_name, activity, language, editor, operating_system, started_at, ended_at, duration_seconds, source)
+     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      ON CONFLICT (user_id, heartbeat_id) DO NOTHING
      RETURNING id`, [
         randomUUID(),
@@ -228,6 +316,9 @@ publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
         body.data.heartbeatId,
         body.data.projectName,
         body.data.activity,
+        body.data.language ?? null,
+        body.data.editor ?? null,
+        body.data.operatingSystem ?? null,
         startedAt,
         endedAt,
         durationSeconds,
@@ -398,7 +489,7 @@ privateApi.get("/integrations/github/connect", async (request, response) => {
         scope: "read:user",
         state,
     }).toString();
-    response.redirect(authorizeUrl.toString());
+    sendOAuthAuthorization(response, request, authorizeUrl);
 });
 privateApi.delete("/integrations/github", async (request, response) => {
     const userId = requireClerkUser(request, response);
@@ -439,7 +530,7 @@ privateApi.get("/integrations/hackclub/connect", async (request, response) => {
         code_challenge: challenge,
         code_challenge_method: "S256",
     }).toString();
-    response.redirect(authorizeUrl.toString());
+    sendOAuthAuthorization(response, request, authorizeUrl);
 });
 privateApi.delete("/integrations/hackclub", async (request, response) => {
     const userId = requireClerkUser(request, response);

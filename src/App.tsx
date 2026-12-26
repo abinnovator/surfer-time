@@ -8,10 +8,11 @@ import { ProductPreview } from "@/components/landing/ProductPreview"
 import { SiteNav } from "@/components/landing/SiteNav"
 import { WaitlistDialog } from "@/components/landing/WaitlistDialog"
 import { DashboardApp } from "@/components/app/DashboardApp"
+import { PublicProfilePage } from "@/components/app/PublicProfilePage"
 import { WaitlistProvider } from "@/lib/waitlist"
 import { useEffect, useState } from "react"
 
-export default function App({ authEnabled }: { authEnabled: boolean }) {
+const App = ({ authEnabled }: { authEnabled: boolean }) => {
   const [pathname, setPathname] = useState(window.location.pathname)
 
   useEffect(() => {
@@ -20,7 +21,8 @@ export default function App({ authEnabled }: { authEnabled: boolean }) {
     return () => window.removeEventListener("popstate", handlePopState)
   }, [])
 
-  function navigate(path: string) {
+  const publicProfileMatch = pathname.match(/^\/users\/(user_[A-Za-z0-9]+)\/?$/)
+  const navigate = (path: string) => {
     if (path === window.location.pathname) return
     window.history.pushState({}, "", path)
     setPathname(path)
@@ -76,6 +78,12 @@ export default function App({ authEnabled }: { authEnabled: boolean }) {
             </div>
           </div>
         </div>
+      ) : publicProfileMatch ? (
+        <PublicProfilePage
+          userId={publicProfileMatch[1]}
+          pathname={pathname}
+          onNavigate={navigate}
+        />
       ) : (
         <DashboardApp pathname={pathname} onNavigate={navigate} authEnabled={authEnabled} />
       )}
@@ -83,3 +91,5 @@ export default function App({ authEnabled }: { authEnabled: boolean }) {
     </WaitlistProvider>
   )
 }
+
+export default App

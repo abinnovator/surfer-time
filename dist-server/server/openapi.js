@@ -32,6 +32,28 @@ export const openApiSpec = {
                 },
             },
         },
+        "/api/users/{id}/profile": {
+            get: {
+                tags: ["Account"],
+                summary: "Get a public Surfer Time profile",
+                description: "Returns only profiles explicitly made public in the account settings. The response excludes email and private session data.",
+                operationId: "getPublicProfile",
+                parameters: [{
+                        name: "id",
+                        in: "path",
+                        required: true,
+                        schema: { type: "string", pattern: "^user_[A-Za-z0-9]+$" },
+                    }],
+                responses: {
+                    "200": {
+                        description: "Public profile, project totals, and optional language totals",
+                        content: { "application/json": { schema: { $ref: "#/components/schemas/PublicProfile" } } },
+                    },
+                    "404": { description: "Profile does not exist or has not been made public" },
+                    "503": { $ref: "#/components/responses/NotConfigured" },
+                },
+            },
+        },
         "/api/heartbeats": {
             post: {
                 tags: ["Heartbeats"],
@@ -47,6 +69,7 @@ export const openApiSpec = {
                             example: {
                                 heartbeatId: "e78ca881-57f5-4ae3-873b-13248ee5cc0b",
                                 projectName: "surfer-time",
+                                language: "TypeScript",
                                 activity: "hands_on",
                                 startedAt: "2026-11-29T10:00:00.000Z",
                                 endedAt: "2026-11-29T10:05:00.000Z",
@@ -370,6 +393,24 @@ export const openApiSpec = {
                         format: "uri",
                         description: "Optional HTTPS or SSH remote for this folder's GitHub repository.",
                     },
+                    language: {
+                        type: ["string", "null"],
+                        minLength: 1,
+                        maxLength: 60,
+                        description: "Optional programming language detected by the editor client.",
+                    },
+                    editor: {
+                        type: ["string", "null"],
+                        minLength: 1,
+                        maxLength: 80,
+                        description: "Optional editor name, e.g. VS Code, Cursor, or Zed.",
+                    },
+                    operatingSystem: {
+                        type: ["string", "null"],
+                        minLength: 1,
+                        maxLength: 80,
+                        description: "Optional client operating system, e.g. macOS, Windows, or Linux.",
+                    },
                     project: {
                         type: "string",
                         minLength: 1,
@@ -449,6 +490,53 @@ export const openApiSpec = {
                         },
                     },
                     recentHeartbeats: { type: "array", items: { type: "object" } },
+                },
+            },
+            PublicProfile: {
+                type: "object",
+                required: ["id", "name", "username", "avatarUrl", "totalSeconds", "projects", "languages", "editors", "operatingSystems"],
+                properties: {
+                    id: { type: "string" },
+                    name: { type: "string" },
+                    username: { type: "string" },
+                    avatarUrl: { type: ["string", "null"], format: "uri" },
+                    totalSeconds: { type: "integer" },
+                    projects: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            required: ["project_name", "total_seconds", "github_url"],
+                            properties: {
+                                project_name: { type: "string" },
+                                total_seconds: { type: "integer" },
+                                github_url: { type: ["string", "null"], format: "uri" },
+                            },
+                        },
+                    },
+                    languages: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            required: ["language", "seconds"],
+                            properties: { language: { type: "string" }, seconds: { type: "integer" } },
+                        },
+                    },
+                    editors: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            required: ["editor", "seconds"],
+                            properties: { editor: { type: "string" }, seconds: { type: "integer" } },
+                        },
+                    },
+                    operatingSystems: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            required: ["operating_system", "seconds"],
+                            properties: { operating_system: { type: "string" }, seconds: { type: "integer" } },
+                        },
+                    },
                 },
             },
             HackClubAccount: {

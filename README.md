@@ -30,6 +30,17 @@ Set `DATABASE_URL` to the pooled connection string for your Neon database. On
 startup, the API creates its tables and indexes if they do not exist. Keep this
 connection string on the server; do not use a `VITE_` prefix.
 
+### Public profiles
+
+Profiles are private unless a signed-in user explicitly enables **Make my
+profile public** in Settings and saves their preferences. A public profile at
+`/users/{clerk-user-id}` displays the account's display name, avatar, project
+names and tracked durations, GitHub links, and language totals. Email addresses
+and session details are never returned. To contribute language, editor, and
+operating-system totals, editor clients can include the optional `language`,
+`editor`, and `operatingSystem` fields in heartbeat payloads. Profiles also
+show a UTC activity heatmap with daily tracked time for the most recent 365 days.
+
 ### Hack Club OAuth
 
 Create an OAuth application in Hack Club Auth and set
@@ -107,6 +118,7 @@ Swagger instance.
 | Route | Authentication | Purpose |
 | --- | --- | --- |
 | `GET /api/health` | None | API health check |
+| `GET /api/users/{id}/profile` | None | Fetch a profile that its owner made public |
 | `POST /api/heartbeats` | Work Token | Record one activity interval |
 | `GET /api/auth/me` | Clerk session | Return the current account ID |
 | `GET /api/dashboard` | Clerk session | Account-wide totals and project list |
