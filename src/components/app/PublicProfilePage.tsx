@@ -284,7 +284,18 @@ export const PublicProfilePage = ({ userId, pathname, onNavigate }: Props) => {
         const response = await fetch(`/api/users/${encodeURIComponent(userId)}/profile`, {
           signal: controller.signal,
         })
-        const result = await response.json() as PublicProfile & { error?: string }
+        const contentType = response.headers.get("content-type") ?? ""
+        if (!contentType.toLowerCase().includes("application/json")) {
+          throw new Error(
+            `The profile API returned a non-JSON response (HTTP ${response.status}). Check that the deployment routes /api requests to the backend.`,
+          )
+        }
+        let result: PublicProfile & { error?: string }
+        try {
+          result = await response.json() as PublicProfile & { error?: string }
+        } catch {
+          throw new Error("The profile API returned invalid JSON.")
+        }
         if (!response.ok) throw new Error(result.error ?? "Could not load this profile.")
         setResult({ userId, profile: result, error: "" })
       } catch (requestError) {

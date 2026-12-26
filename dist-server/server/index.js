@@ -47,6 +47,21 @@ const tokenNameSchema = z.object({
 function hash(value) {
     return createHash("sha256").update(value).digest("hex");
 }
+function escapeXml(value) {
+    const entities = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&apos;",
+    };
+    return value.replace(/[&<>"']/g, (character) => entities[character] ?? character);
+}
+function badgeDuration(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
 function normalizeGitHubRepositoryUrl(remote) {
     if (!remote)
         return null;
@@ -287,6 +302,83 @@ publicApi.get("/users/:id/profile", async (request, response) => {
         operatingSystems,
         dailyActivity,
     });
+});
+publicApi.get("/users/:id/badge.svg", async (request, response) => {
+    if (!configured(response, ["DATABASE_URL", "CLERK_SECRET_KEY"]))
+        return;
+    const userId = z.string().regex(/^user_[A-Za-z0-9]+$/).safeParse(request.params.id);
+    if (!userId.success) {
+        response.status(404).type("text").send("Public profile not found.");
+        return;
+    }
+    const clerkResponse = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(userId.data)}`, {
+        headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` },
+        signal: AbortSignal.timeout(10_000),
+    });
+    if (clerkResponse.status === 404) {
+        response.status(404).type("text").send("Public profile not found.");
+        return;
+    }
+    if (!clerkResponse.ok) {
+        throw new Error(`Clerk user lookup returned ${clerkResponse.status}`);
+    }
+    const clerkUser = z.object({
+        unsafe_metadata: z.record(z.string(), z.unknown()).optional(),
+    }).parse(await clerkResponse.json());
+    if (clerkUser.unsafe_metadata?.surferTimeProfilePublic !== true) {
+        response.status(404).type("text").send("Public profile not found.");
+        return;
+    }
+    const languages = await query(`WITH language_totals AS (
+       SELECT language, SUM(duration_seconds)::int AS seconds
+       FROM heartbeats
+       WHERE user_id = $1 AND language IS NOT NULL
+       GROUP BY language
+     ),
+     ranked_languages AS (
+       SELECT language, seconds,
+         ROW_NUMBER() OVER (ORDER BY seconds DESC, language ASC) AS place
+       FROM language_totals
+     ),
+     badge_languages AS (
+       SELECT language, seconds, place
+       FROM ranked_languages
+       WHERE place <= 7
+       UNION ALL
+       SELECT 'Other', SUM(seconds)::int, 8
+       FROM ranked_languages
+       WHERE place > 7
+       HAVING COUNT(*) > 0
+     )
+     SELECT language, seconds
+     FROM badge_languages
+     ORDER BY place`, [userId.data]);
+    const colors = ["#6e9a80", "#d18b55", "#a9b07a", "#b96f5d", "#8d8670", "#668789", "#b7a06a", "#555956"];
+    const totalSeconds = languages.reduce((sum, item) => sum + item.seconds, 0);
+    const chartX = 36;
+    const chartWidth = 888;
+    const chartY = 78;
+    const chartHeight = 14;
+    let segmentX = chartX;
+    const segments = languages.map((item, index) => {
+        const width = totalSeconds ? (item.seconds / totalSeconds) * chartWidth : 0;
+        const segment = `<rect x="${segmentX.toFixed(2)}" y="${chartY}" width="${width.toFixed(2)}" height="${chartHeight}" fill="${colors[index % colors.length]}" />`;
+        segmentX += width;
+        return segment;
+    }).join("");
+    const languageRows = languages.map((item, index) => {
+        const column = index < 4 ? 0 : 1;
+        const row = index % 4;
+        const x = column === 0 ? 46 : 506;
+        const y = 132 + row * 35;
+        const name = escapeXml(item.language);
+        const label = escapeXml(`${Array.from(item.language).slice(0, 27).join("")}${Array.from(item.language).length > 27 ? "…" : ""}`);
+        return `<g><title>${name}: ${badgeDuration(item.seconds)}</title><circle cx="${x}" cy="${y - 4}" r="8" fill="${colors[index % colors.length]}" /><text x="${x + 20}" y="${y}" fill="#dedbd5" font-family="Arial, sans-serif" font-size="16">${label} · ${badgeDuration(item.seconds)}</text></g>`;
+    }).join("");
+    const badgeHeight = Math.max(168, 112 + Math.ceil(languages.length / 2) * 35);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="${badgeHeight}" viewBox="0 0 960 ${badgeHeight}" role="img" aria-labelledby="title description"><title id="title">Surfer Time stats</title><desc id="description">Language breakdown for a public Surfer Time profile. Total tracked language time: ${badgeDuration(totalSeconds)}.</desc><rect x="1" y="1" width="958" height="${badgeHeight - 2}" rx="14" fill="#222221" stroke="#68645e" stroke-width="2"/><text x="36" y="48" fill="#d18b55" font-family="Arial, sans-serif" font-size="27" font-weight="700">Surfer Time Stats</text><text x="924" y="47" text-anchor="end" fill="#aaa59c" font-family="Arial, sans-serif" font-size="13">${badgeDuration(totalSeconds)} tracked</text><defs><clipPath id="bar"><rect x="${chartX}" y="${chartY}" width="${chartWidth}" height="${chartHeight}" rx="7"/></clipPath></defs><g clip-path="url(#bar)">${segments || `<rect x="${chartX}" y="${chartY}" width="${chartWidth}" height="${chartHeight}" fill="#444440"/>`}</g>${languageRows || `<text x="36" y="132" fill="#aaa59c" font-family="Arial, sans-serif" font-size="16">No language activity recorded yet.</text>`}</svg>`;
+    response.setHeader("Cache-Control", "no-store");
+    response.type("image/svg+xml").send(svg);
 });
 publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
     if (!configured(response, ["DATABASE_URL"]))

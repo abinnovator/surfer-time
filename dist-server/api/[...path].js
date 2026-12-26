@@ -7,12 +7,17 @@ export const config = {
 export default async function handler(request, response) {
     try {
         await initializeServer();
-        app(request, response);
     }
     catch (error) {
         console.error("Surfer Time API initialization failed:", error);
         if (!response.headersSent) {
             response.status(500).json({ error: "The API could not be initialized." });
         }
+        return;
     }
+    const requestUrl = request.url ?? "/";
+    if (requestUrl !== "/api" && !requestUrl.startsWith("/api/")) {
+        request.url = `/api${requestUrl.startsWith("/") ? "" : "/"}${requestUrl}`;
+    }
+    app(request, response);
 }
