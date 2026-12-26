@@ -9,7 +9,7 @@ import {
   type ChartOptions,
 } from "chart.js"
 import { Bar, Doughnut } from "react-chartjs-2"
-import { ArrowLeft, Code2, Home, LoaderCircle, Settings, FileText } from "lucide-react"
+import { ArrowLeft, Check, Code2, Copy, Home, LoaderCircle, Settings, FileText } from "lucide-react"
 import { AppLink, formatDuration, type Navigate } from "./shared"
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip)
@@ -115,6 +115,47 @@ const ActivityHeatmap = ({ activity }: { activity: PublicProfile["dailyActivity"
         </div>
       </div>
 
+    </section>
+  )
+}
+
+const PublicStatsBadge = ({ userId, name }: { userId: string; name: string }) => {
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState("")
+  const encodedId = encodeURIComponent(userId)
+  const profileUrl = `${window.location.origin}/users/${encodedId}`
+  const badgeUrl = `${window.location.origin}/api/users/${encodedId}/badge.svg`
+  const markdown = `[![Surfer Time stats](${badgeUrl})](${profileUrl})`
+
+  const copyMarkdown = async () => {
+    try {
+      await navigator.clipboard.writeText(markdown)
+      setCopied(true)
+      setCopyError("")
+    } catch {
+      setCopied(false)
+      setCopyError("Clipboard access is unavailable. Copy the Markdown above.")
+    }
+  }
+
+  return (
+    <section className="workspace-profile-panel workspace-profile-badge">
+      <h2 className="workspace-profile-panel-title">Share your stats</h2>
+      <div className="workspace-profile-badge-layout">
+        <a href={badgeUrl} target="_blank" rel="noreferrer" className="workspace-profile-badge-preview">
+          <img src={badgeUrl} alt={`${name}'s Surfer Time language stats`} loading="lazy" />
+        </a>
+        <div className="min-w-0">
+          <p className="workspace-profile-badge-label">Embed your language stats</p>
+          <p className="workspace-profile-badge-help">Add this to a GitHub README or any page that supports Markdown.</p>
+          <pre className="workspace-profile-badge-markdown"><code>{markdown}</code></pre>
+          <button type="button" className="workspace-button-quiet" onClick={() => void copyMarkdown()}>
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? "Copied" : "Copy Markdown"}
+          </button>
+          {copyError && <p role="alert" className="mt-2 text-xs text-[#e99a7c]">{copyError}</p>}
+        </div>
+      </div>
     </section>
   )
 }
@@ -347,6 +388,7 @@ export const PublicProfilePage = ({ userId, pathname, onNavigate }: Props) => {
                   items={profile.operatingSystems.map(({ operating_system, seconds }) => ({ name: operating_system, seconds }))}
                   emptyMessage="No operating-system data yet. Editor integrations can include the operating system with each heartbeat."
                     />
+                    <PublicStatsBadge userId={profile.id} name={profile.name} />
                   <ActivityHeatmap activity={profile.dailyActivity} />
               </main>
             </>

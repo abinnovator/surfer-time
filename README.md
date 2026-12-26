@@ -40,6 +40,8 @@ and session details are never returned. To contribute language, editor, and
 operating-system totals, editor clients can include the optional `language`,
 `editor`, and `operatingSystem` fields in heartbeat payloads. Profiles also
 show a UTC activity heatmap with daily tracked time for the most recent 365 days.
+The language-stats SVG at `/api/users/{clerk-user-id}/badge.svg` can be embedded
+in a README using the Markdown snippet on the public profile.
 
 ### Hack Club OAuth
 

@@ -55,6 +55,28 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/users/{id}/badge.svg": {
+      get: {
+        tags: ["Account"],
+        summary: "Get a public profile language stats badge",
+        description: "Returns a standalone SVG badge for profiles explicitly made public in account settings.",
+        operationId: "getPublicProfileBadge",
+        parameters: [{
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "string", pattern: "^user_[A-Za-z0-9]+$" },
+        }],
+        responses: {
+          "200": {
+            description: "Language activity badge",
+            content: { "image/svg+xml": { schema: { type: "string" } } },
+          },
+          "404": { description: "Profile does not exist or has not been made public" },
+          "503": { $ref: "#/components/responses/NotConfigured" },
+        },
+      },
+    },
     "/api/heartbeats": {
       post: {
         tags: ["Heartbeats"],

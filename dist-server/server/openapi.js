@@ -46,7 +46,7 @@ export const openApiSpec = {
                     }],
                 responses: {
                     "200": {
-                        description: "Public profile, project totals, and optional language totals",
+                        description: "Public profile, project and language totals, and daily activity for the past 365 days in UTC",
                         content: { "application/json": { schema: { $ref: "#/components/schemas/PublicProfile" } } },
                     },
                     "404": { description: "Profile does not exist or has not been made public" },
@@ -494,7 +494,7 @@ export const openApiSpec = {
             },
             PublicProfile: {
                 type: "object",
-                required: ["id", "name", "username", "avatarUrl", "totalSeconds", "projects", "languages", "editors", "operatingSystems"],
+                required: ["id", "name", "username", "avatarUrl", "totalSeconds", "projects", "languages", "editors", "operatingSystems", "dailyActivity"],
                 properties: {
                     id: { type: "string" },
                     name: { type: "string" },
@@ -535,6 +535,18 @@ export const openApiSpec = {
                             type: "object",
                             required: ["operating_system", "seconds"],
                             properties: { operating_system: { type: "string" }, seconds: { type: "integer" } },
+                        },
+                    },
+                    dailyActivity: {
+                        type: "array",
+                        description: "One UTC calendar-day total for each of the past 365 days, including days with no activity.",
+                        items: {
+                            type: "object",
+                            required: ["day", "seconds"],
+                            properties: {
+                                day: { type: "string", format: "date" },
+                                seconds: { type: "integer" },
+                            },
                         },
                     },
                 },

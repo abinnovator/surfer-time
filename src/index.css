@@ -768,6 +768,61 @@
     min-height: 0;
   }
 
+  .workspace-profile-badge {
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+
+  .workspace-profile-badge-layout {
+    display: grid;
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+  }
+
+  .workspace-profile-badge-preview {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid rgb(239 228 210 / 8%);
+    border-radius: 0.6rem;
+    background: #111;
+  }
+
+  .workspace-profile-badge-preview img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .workspace-profile-badge-label {
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-size: 1rem;
+  }
+
+  .workspace-profile-badge-help {
+    margin-top: 0.35rem;
+    color: rgb(239 228 210 / 55%);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .workspace-profile-badge-markdown {
+    overflow-x: auto;
+    margin: 0.8rem 0;
+    border: 1px solid rgb(239 228 210 / 8%);
+    border-radius: 0.5rem;
+    background: rgb(0 0 0 / 28%);
+    padding: 0.7rem;
+    color: rgb(239 228 210 / 75%);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .workspace-activity-heading,
   .workspace-activity-footer {
     display: flex;
@@ -932,6 +987,12 @@
       grid-template-columns: 1fr 1fr;
       gap: 1.5rem;
       margin-top: 1.5rem;
+    }
+
+    .workspace-profile-badge-layout {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      align-items: center;
+      gap: 2rem;
     }
 
     .workspace-profile-project-chart {

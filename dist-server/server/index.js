@@ -249,6 +249,26 @@ publicApi.get("/users/:id/profile", async (request, response) => {
      GROUP BY operating_system
      ORDER BY seconds DESC
      LIMIT 12`, [userId.data]);
+    const todayUtc = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+    const activityStart = new Date(todayUtc - 364 * 24 * 60 * 60 * 1000);
+    const activityEnd = new Date(todayUtc + 24 * 60 * 60 * 1000);
+    const dailyActivity = await query(`WITH days AS (
+       SELECT day_start
+       FROM generate_series(
+         $2::timestamptz AT TIME ZONE 'UTC',
+         ($3::timestamptz AT TIME ZONE 'UTC') - INTERVAL '1 day',
+         INTERVAL '1 day'
+       ) AS generated_days(day_start)
+     )
+     SELECT TO_CHAR(days.day_start, 'YYYY-MM-DD') AS day,
+       COALESCE(SUM(h.duration_seconds), 0)::int AS seconds
+     FROM days
+     LEFT JOIN heartbeats h
+       ON h.user_id = $1
+       AND h.started_at >= (days.day_start AT TIME ZONE 'UTC')
+       AND h.started_at < ((days.day_start + INTERVAL '1 day') AT TIME ZONE 'UTC')
+     GROUP BY days.day_start
+     ORDER BY days.day_start`, [userId.data, activityStart.toISOString(), activityEnd.toISOString()]);
     const [totals] = await query(`SELECT COALESCE(SUM(duration_seconds), 0)::int AS total_seconds
      FROM heartbeats WHERE user_id = $1`, [userId.data]);
     const name = [clerkUser.first_name, clerkUser.last_name].filter(Boolean).join(" ")
@@ -265,6 +285,7 @@ publicApi.get("/users/:id/profile", async (request, response) => {
         languages,
         editors,
         operatingSystems,
+        dailyActivity,
     });
 });
 publicApi.post("/heartbeats", heartbeatLimit, async (request, response) => {
