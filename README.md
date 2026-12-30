@@ -151,10 +151,11 @@ If the deployment sits behind exactly one trusted reverse proxy, set
 
 ### Vercel deployment
 
-`vercel.json` configures the Vite build output and rewrites `/app` deep links to
-the SPA entry point. The `api/[...path].ts` function forwards `/api/*` requests
-to the existing Express routes; no backend routes or data behavior are changed.
-The repo must be deployed with its root directory set to this project.
+`vercel.json` configures the Vite build output and rewrites `/app` and public
+profile deep links to the SPA entry point. The Vercel functions under `api/`
+forward shallow and nested `/api/*` requests to the existing Express routes;
+no backend routes or data behavior are changed. The repo must be deployed with
+its root directory set to this project.
 
 Set these Vercel **Production** environment variables before redeploying:
 
